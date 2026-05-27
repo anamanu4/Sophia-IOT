@@ -1,0 +1,172 @@
+{
+  "info": {
+    "name": "SOPHIA-IoT API",
+    "description": "Colección de pruebas para el API Gateway de SOPHIA-IoT",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "base_url", "value": "http://localhost:8090" },
+    { "key": "api_key",  "value": "sophia-api-key-2025" }
+  ],
+  "item": [
+    {
+      "name": "Sistema",
+      "item": [
+        {
+          "name": "Health Check",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/health",
+            "description": "Verifica que el gateway esté corriendo"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Dispositivos",
+      "item": [
+        {
+          "name": "Listar todos los dispositivos",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/api/devices"
+          }
+        },
+        {
+          "name": "Obtener dispositivo gpu-0",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/api/devices/gpu-0"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Control (Retroceso)",
+      "item": [
+        {
+          "name": "Pausar entrenamiento",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/api/ctrl/train/pause",
+            "header": [{ "key": "X-API-Key", "value": "{{api_key}}" }]
+          }
+        },
+        {
+          "name": "Reanudar entrenamiento",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/api/ctrl/train/resume",
+            "header": [{ "key": "X-API-Key", "value": "{{api_key}}" }]
+          }
+        },
+        {
+          "name": "Cambiar frecuencia gpu-0 a 5s",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/api/ctrl/device/gpu-0/freq",
+            "header": [
+              { "key": "X-API-Key", "value": "{{api_key}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": { "mode": "raw", "raw": "{\"freq_seconds\": 5}" }
+          }
+        },
+        {
+          "name": "Apagar sensor dht22-room",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/api/ctrl/device/dht22-room/enable",
+            "header": [
+              { "key": "X-API-Key", "value": "{{api_key}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": { "mode": "raw", "raw": "{\"enabled\": false}" }
+          }
+        },
+        {
+          "name": "Ajustar umbral temp GPU a 80°C",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/api/alerts/gpu_temp",
+            "header": [
+              { "key": "X-API-Key", "value": "{{api_key}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": { "mode": "raw", "raw": "{\"threshold_c\": 80.0}" }
+          }
+        },
+        {
+          "name": "Recalibrar GPU Twin",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/api/twin/gpu/refit",
+            "header": [{ "key": "X-API-Key", "value": "{{api_key}}" }]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Telemetría y Reportes",
+      "item": [
+        {
+          "name": "Últimas métricas",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/api/telemetry/latest"
+          }
+        },
+        {
+          "name": "Generar reporte",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/api/reports/generate",
+            "header": [{ "key": "X-API-Key", "value": "{{api_key}}" }]
+          }
+        },
+        {
+          "name": "Ver reportes",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/api/reports?limit=5"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Test del Mono",
+      "item": [
+        {
+          "name": "API Key inválida (401)",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/api/ctrl/train/pause",
+            "header": [{ "key": "X-API-Key", "value": "clave-incorrecta" }],
+            "description": "Debe retornar 401 Unauthorized"
+          }
+        },
+        {
+          "name": "Dispositivo inexistente (404)",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/api/devices/sensor-fantasma",
+            "description": "Debe retornar 404 Not Found"
+          }
+        },
+        {
+          "name": "Frecuencia inválida (400)",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/api/ctrl/device/gpu-0/freq",
+            "header": [
+              { "key": "X-API-Key", "value": "{{api_key}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": { "mode": "raw", "raw": "{\"freq_seconds\": 99999}" },
+            "description": "Debe retornar 400 Bad Request"
+          }
+        }
+      ]
+    }
+  ]
+}

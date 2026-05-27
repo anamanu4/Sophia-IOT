@@ -1,0 +1,131 @@
+version: "3.8"
+
+networks:
+  sophia_net:
+    driver: bridge
+
+volumes:
+  influxdb_data:
+  grafana_data:
+  emqx_data:
+
+services:
+
+  # ── BROKER MQTT ──────────────────────────────────────────
+  emqx:
+    image: emqx/emqx:5.4.0
+    container_name: sophia_emqx
+    restart: unless-stopped
+    ports:
+      - "1883:1883"
+      - "18083:18083"
+    environment:
+      EMQX_NAME: sophia-broker
+      EMQX_ALLOW_ANONYMOUS: "true"
+    volumes:
+      - emqx_data:/opt/emqx/data
+    networks:
+      - sophia_net
+    healthcheck:
+      test: ["CMD", "emqx", "ping"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  # ── BASE DE DATOS ─────────────────────────────────────────
+  influxdb:
+    image: influxdb:2.7
+    container_name: sophia_influxdb
+    restart: unless-stopped
+    ports:
+      - "8086:8086"
+    environment:
+      DOCKER_INFLUXDB_INIT_MODE: setup
+      DOCKER_INFLUXDB_INIT_USERNAME: ${INFLUXDB_ADMIN_USER:-admin}
+      DOCKER_INFLUXDB_INIT_PASSWORD: ${INFLUXDB_ADMIN_PASSWORD:-admin1234}
+      DOCKER_INFLUXDB_INIT_ORG: ${INFLUXDB_ORG:-sophia}
+      DOCKER_INFLUXDB_INIT_BUCKET: ${INFLUXDB_BUCKET:-sophia_iot}
+      DOCKER_INFLUXDB_INIT_ADMIN_TOKEN: ${INFLUXDB_TOKEN:-sophia-super-secret-token-2025}
+    volumes:
+      - influxdb_data:/var/lib/influxdb2
+    networks:
+      - sophia_net
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8086/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+
+  # ── PIPELINE MQTT → INFLUXDB ──────────────────────────────
+  telegraf:
+    image: telegraf:1.30
+    container_name: sophia_telegraf
+    restart: unless-stopped
+    depends_on:
+      influxdb:
+        condition: service_healthy
+      emqx:
+        condition: service_healthy
+    volumes:
+      - ./infra/telegraf/telegraf.conf:/etc/telegraf/telegraf.conf:ro
+    environment:
+      INFLUXDB_TOKEN: ${INFLUXDB_TOKEN:-sophia-super-secret-token-2025}
+      INFLUXDB_ORG: ${INFLUXDB_ORG:-sophia}
+      INFLUXDB_BUCKET: ${INFLUXDB_BUCKET:-sophia_iot}
+    networks:
+      - sophia_net
+
+  # ── VISUALIZACIÓN ─────────────────────────────────────────
+  grafana:
+    image: grafana/grafana:10.4.0
+    container_name: sophia_grafana
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    depends_on:
+      influxdb:
+        condition: service_healthy
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_PASSWORD:-admin}
+      GF_INSTALL_PLUGINS: ""
+    volumes:
+      - grafana_data:/var/lib/grafana
+      - ./infra/grafana/provisioning:/etc/grafana/provisioning:ro
+    networks:
+      - sophia_net
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:3000/api/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  # ── API GATEWAY (FastAPI) ─────────────────────────────────
+  iot-api:
+    build:
+      context: ./api
+      dockerfile: Dockerfile
+    container_name: sophia_api
+    restart: unless-stopped
+    ports:
+      - "8090:8090"
+    depends_on:
+      influxdb:
+        condition: service_healthy
+      emqx:
+        condition: service_healthy
+    environment:
+      INFLUXDB_URL: http://influxdb:8086
+      INFLUXDB_TOKEN: ${INFLUXDB_TOKEN:-sophia-super-secret-token-2025}
+      INFLUXDB_ORG: ${INFLUXDB_ORG:-sophia}
+      INFLUXDB_BUCKET: ${INFLUXDB_BUCKET:-sophia_iot}
+      MQTT_HOST: emqx
+      MQTT_PORT: "1883"
+      API_KEY: ${API_KEY:-sophia-api-key-2025}
+    networks:
+      - sophia_net
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8090/health"]
+      interval: 20s
+      timeout: 5s
+      retries: 3
